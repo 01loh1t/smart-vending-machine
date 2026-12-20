@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Vending Machine – Live Demo</title>
+<style>
+  :root {
+    --bg: #191970;          /* Tkinter "midnight blue" */
+    --panel-line: #c9cde8;
+    --btn: #f0f0f0;
+    --btn-line: #8a8a8a;
+    --ink: #111;
+    --mono: "Courier New", Courier, monospace;
+    --ui: "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: #fff; font-family: var(--ui);
+    min-height: 100vh;
+  }
+  .banner {
+    background: #0f0f4a; border-bottom: 1px solid #2c2c8a;
+    padding: 10px 16px; font-size: 14px; line-height: 1.4; text-align: center;
+  }
+  .banner a { color: #ffd76a; }
+  .titlebar {
+    max-width: 1340px; margin: 14px auto 0; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .titlebar h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
+  .titlebar small { opacity: .75; }
+  .app {
+    max-width: 1340px; margin: 0 auto; padding: 10px 12px 24px;
+    display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 8fr); gap: 16px; align-items: start;
+  }
+  fieldset {
+    border: 1px solid var(--panel-line); border-radius: 2px; margin: 0; padding: 14px 14px 16px;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0;
+  }
+  legend { font-weight: 700; font-size: 15px; padding: 0 6px; margin: 0 auto; }
+  textarea {
+    width: 100%; background: #fff; color: var(--ink); border: 1px solid #777;
+    font-family: var(--mono); font-size: 13px; line-height: 1.45; padding: 6px 8px;
+    resize: vertical; white-space: pre; overflow: auto;
+  }
+  #products { height: 230px; }
+  #cart { height: 380px; }
+  button {
+    font-family: var(--ui); font-weight: 700; font-size: 13px; color: #000;
+    background: var(--btn); border: 1px solid var(--btn-line); border-radius: 2px;
+    padding: 5px 12px; cursor: pointer; min-width: 110px;
+    box-shadow: inset -1px -1px 0 #a0a0a0, inset 1px 1px 0 #fff;
+  }
+  button:hover { background: #e3e3e3; }
+  button:active { box-shadow: inset 1px 1px 0 #a0a0a0; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
+  label {
+    background: var(--btn); color: #000; font-weight: 700; font-style: italic; font-size: 13px;
+    padding: 2px 6px; border: 1px solid #bbb;
+  }
+  input {
+    width: 170px; font-size: 14px; padding: 3px 5px; border: 1px solid #777; font-family: var(--ui);
+  }
+  .chart-wrap {
+    width: 100%; background: #fff; border: 1px solid #777; margin-top: 6px; display: none;
+  }
+  canvas { display: block; width: 100%; height: 330px; }
+  .log-title { align-self: stretch; font-size: 12px; opacity: .8; margin-top: 10px; }
+  #log { height: 120px; font-size: 12px; background: #0b0b33; color: #9fe8a8; border-color: #2c2c8a; }
+  /* Tkinter-style messagebox */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none;
+    align-items: center; justify-content: center; z-index: 10; padding: 16px;
+  }
+  .overlay.show { display: flex; }
+  .msgbox {
+    background: #fff; color: #000; width: 340px; max-width: 100%; border: 1px solid #888;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); font-family: var(--ui);
+  }
+  .msgbox .bar { padding: 7px 10px; font-size: 13px; border-bottom: 1px solid #ddd; }
+  .msgbox .body { display: flex; gap: 12px; padding: 18px 16px; font-size: 14px; align-items: flex-start; white-space: pre-line; }
+  .msgbox .icon {
+    flex: 0 0 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 700; font-size: 18px; background: #1f6fd1;
+  }
+  .msgbox.error .icon { background: #d32f2f; }
+  .msgbox .foot { background: #f0f0f0; padding: 10px; text-align: right; }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    #cart { height: 300px; }
+    canvas { height: 280px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="banner">
+  Browser demo of my <strong>Python desktop app</strong> (Tkinter GUI + TCP socket server + SQLite).
+  The logic here mirrors the original.
+  <a href="https://github.com/01loh1t/smart-vending-machine">View the Python source on GitHub</a>
+</div>
+
+<div class="titlebar">
+  <h1>Smart Vending Machine</h1>
+  <small>Try it: View Products → add product 4, quantity 5 → View Cart → Checkout</small>
+</div>
+
+<main class="app">
+  <fieldset>
+    <legend>PRODUCTS</legend>
+    <textarea id="products" readonly aria-label="Product list"></textarea>
+    <button id="btnView">View Products</button>
+    <label for="pid">Product ID:</label>
+    <input id="pid" inputmode="numeric" autocomplete="off">
+    <label for="qty">Quantity:</label>
+    <input id="qty" inputmode="numeric" autocomplete="off">
+    <button id="btnAdd">Add to Cart</button>
+    <div class="chart-wrap" id="chartWrap"><canvas id="chart" aria-label="Product stock chart"></canvas></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>VIEW CART AND CHECKOUT</legend>
+    <textarea id="cart" readonly aria-label="Cart"></textarea>
+    <button id="btnCart">View Cart</button>
+    <button id="btnCancel">Cancel Transaction</button>
+    <button id="btnCheckout">Checkout</button>
+    <button id="btnReset" title="In the desktop app this button is Exit">Reset Demo</button>
+    <div class="log-title">Client ⇄ server messages (what travels over the socket in the Python version)</div>
+    <textarea id="log" readonly aria-label="Network log"></textarea>
+  </fieldset>
+</main>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true">
+  <div class="msgbox" id="msgbox">
+    <div class="bar" id="mbTitle">Message</div>
+    <div class="body"><div class="icon" id="mbIcon">i</div><div id="mbText"></div></div>
+    <div class="foot"><button id="mbOk">OK</button></div>
+  </div>
+</div>
+
+<script>
+/* ---------- "Database" (same rows as shop.sql) ---------- */
+const SEED = [
+  [1, "eCookbooks", 7.99, 25],
+  [2, "Digital Planners", 10.99, 15],
+  [3, "Workout Guides", 8.99, 50],
+  [4, "Digital Art Prints", 7.99, 30],
+  [5, "Business Cards", 4.99, 10],
+  [6, "Study Notes", 1.99, 70],
+];
+let Products, CartTransactions, nextTransactionID;
+function resetDb() {
+  Products = SEED.map(([productID, productName, price, stock]) => ({ productID, productName, price, stock }));
+  CartTransactions = [];
+  nextTransactionID = 1;   // AUTOINCREMENT
+}
+resetDb();
+
+/* ---------- helpers mimicking Python formatting ---------- */
+const pad = (v, n) => String(v).padEnd(n);
+const f2 = x => (Math.round(x * 100) / 100).toFixed(2);
+const $ = id => document.getElementById(id);
+const productBox = $("products"), cartBox = $("cart"), logBox = $("log");
+
+function log(dir, text) {
+  const lines = String(text).split("\n");
+  logBox.value += lines.map((l, i) => (i === 0 ? dir + " " : "  ") + l).join("\n") + "\n";
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+/* ---------- message box ---------- */
+let lastFocus = null;
+function messagebox(title, text, kind = "info") {
+  lastFocus = document.activeElement;
+  $("mbTitle").textContent = title;
+  $("mbText").textContent = text;
+  $("mbIcon").textContent = kind === "error" ? "×" : "i";
+  $("msgbox").className = "msgbox" + (kind === "error" ? " error" : "");
+  $("overlay").classList.add("show");
+  $("mbOk").focus();
+}
+function closeBox() { $("overlay").classList.remove("show"); if (lastFocus) lastFocus.focus(); }
+$("mbOk").onclick = closeBox;
+document.addEventListener("keydown", e => {
+  if ($("overlay").classList.contains("show") && (e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); closeBox(); }
+});
+
+/* ---------- SERVER: same branches as serverwithdb.py ---------- */
+function server(query, ...args) {
+  if (query === "VIEW") {
+    return Products.map(r => `${r.productID}|${r.productName}|${r.price}|${r.stock}`).join("\n");
+  }
+  if (query === "ADD") {
+    const [id, quantityStr] = args;
+    const row = Products.find(p => String(p.productID) === id);
+    if (!row) return "Invalid Product ID";
+    const quantity = parseInt(quantityStr, 10);
+    const totalprice = quantity * row.price;
+    if (row.stock >= quantity) {
+      CartTransactions.push({ transactionID: nextTransactionID++, productID: row.productID, quantity, totalPrice: totalprice });
+      row.stock -= quantity;
+      return `Added ${quantity} of ${row.productName} to cart`;
+    }
+    return "Insufficient stock";
+  }
+  const joined = () => CartTransactions.map(c => {
+    const p = Products.find(p => p.productID === c.productID);
+    return [c.transactionID, p.productName, c.quantity, p.price, c.totalPrice];
+  });
+  if (query === "CART") {
+    const items = joined();
+    if (!items.length) return "Cart is empty";
+    return items.map(r => r.join("|")).join("\n");
+  }
+  if (query === "CANCEL") {
+    if (!CartTransactions.length) return "Cart is already empty";
+    for (const c of CartTransactions) Products.find(p => p.productID === c.productID).stock += c.quantity;
+    CartTransactions = [];
+    return "Transaction cancelled successfully";
+  }
+  if (query === "CHECKOUT") {
+    const items = joined();
+    if (!items.length) return "Cart is empty";
+    CartTransactions = [];
+    return items.map(r => r.slice(1).join("|")).join("\n");
+  }
+}
+function send(query, ...args) {
+  log("→", [query, ...args].join("\n"));
+  const reply = server(query, ...args);
+  log("←", reply);
+  return reply;
+}
+
+/* ---------- CLIENT: same branches as clientwithdb.py ---------- */
+let chartData = null;
+
+$("btnView").onclick = () => {
+  const recv = send("VIEW");
+  let out = "Available Products:\n";
+  out += `${pad("Product_ID", 14)} | ${pad("Product Name", 25)} | $${pad("Price", 6)} | $Stock\n`;
+  out += "-".repeat(64) + "\n";
+  const names = [], stocks = [];
+  for (const line of recv.split("\n")) {
+    if (!line.trim()) continue;
+    const [id, name, price, stock] = line.split("|");
+    names.push(name); stocks.push(parseInt(stock, 10));
+    out += `${pad(id, 15)}| ${pad(name, 25)} | $${pad(price, 7)}| ${stock}\n`;
+  }
+  productBox.value = out;
+  chartData = { names, stocks };
+  $("chartWrap").style.display = "block";
+  drawChart();
+};
+
+$("btnAdd").onclick = () => {
+  const product_id = $("pid").value.trim();
+  const number = $("qty").value.trim();
+  const errors = [];
+  if (!product_id) errors.push("Product ID not entered.");
+  if (!number) errors.push("Quantity not entered.");
+  else if (!/^[+-]?\d+$/.test(number)) errors.push("Quantity should be a valid integer");
+  else if (parseInt(number, 10) <= 0) errors.push("Quantity should be positive");
+  if (errors.length) { messagebox("Input Error", errors.join("\n"), "error"); return; }
+  messagebox("Message", send("ADD", product_id, number));
+};
+
+$("btnCart").onclick = () => {
+  const recv = send("CART");
+  if (recv.includes("Cart is empty")) { cartBox.value = ""; messagebox("Message", recv); return; }
+  let out = "Your Cart:\n";
+  out += `${pad("Transaction_ID", 15)} | ${pad("Product Name", 25)} | ${pad("Quantity", 8)} | $${pad("Price", 7)} | $Total\n`;
+  out += "-".repeat(78) + "\n";
+  for (const line of recv.split("\n")) {
+    if (!line.trim()) continue;
+    const [tid, name, q, price, total] = line.split("|");
+    out += `${pad(tid, 15)} | ${pad(name, 25)} | ${pad(q, 8)} | $${pad(f2(+price), 7)} | $${f2(+total)}\n`;
+  }
+  cartBox.value = out;
+};
+
+$("btnCancel").onclick = () => messagebox("Message", send("CANCEL"));
+
+$("btnCheckout").onclick = () => {
+  const recv = send("CHECKOUT");
+  if (recv.includes("Cart is empty")) { messagebox("Message", recv); return; }
+  let out = " \nCheckout successful!\nTransaction Summary:\n";
+  let overall = 0;
+  for (const line of recv.split("\n")) {
+    if (!line.trim()) continue;
+    const [name, q, , total] = line.split("|");
+    out += `${pad(name, 25)} - Quantity: ${pad(q, 8)} - Total: $${f2(+total)}\n`;
+    overall += parseFloat(total);
+  }
+  out += `Sub total: $${f2(overall)}\n`;
+  cartBox.value += out;
+  cartBox.scrollTop = cartBox.scrollHeight;
+};
+
+$("btnReset").onclick = () => {
+  resetDb();
+  productBox.value = ""; cartBox.value = ""; logBox.value = "";
+  $("pid").value = ""; $("qty").value = "";
+  chartData = null; $("chartWrap").style.display = "none";
+  messagebox("Message", "Demo reset: stock restored to the values in shop.sql.");
+};
+
+/* ---------- Matplotlib-style line chart ---------- */
+function drawChart() {
+  if (!chartData) return;
+  const cv = $("chart"), dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const { names, stocks } = chartData;
+  const L = 62, R = 18, T = 34, B = 58;
+  const pw = W - L - R, ph = H - T - B;
+  const max = Math.max(...stocks), min = Math.min(...stocks);
+  const step = niceStep((max - min) || 10);
+  const yMin = Math.floor((min - (max - min) * 0.05) / step) * step;
+  const yMax = Math.ceil((max + (max - min) * 0.05) / step) * step;
+  const x = i => L + (names.length === 1 ? pw / 2 : pw * (0.05 + 0.9 * i / (names.length - 1)));
+  const y = v => T + ph * (1 - (v - yMin) / ((yMax - yMin) || 1));
+
+  ctx.fillStyle = "#000"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1;
+  ctx.font = "15px Arial"; ctx.textAlign = "center";
+  ctx.fillText("Product Stock", L + pw / 2, 22);
+  ctx.strokeRect(L + .5, T + .5, pw, ph);
+
+  ctx.font = "12px Arial"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let v = yMin; v <= yMax + 1e-9; v += step) {
+    const yy = Math.round(y(v)) + .5;
+    ctx.beginPath(); ctx.moveTo(L - 5, yy); ctx.lineTo(L, yy); ctx.stroke();
+    ctx.fillText(String(+v.toFixed(2)), L - 8, yy);
+  }
+  const small = pw / names.length < 95;
+  ctx.font = (small ? "10px" : "11px") + " Arial"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  names.forEach((n, i) => {
+    const xx = Math.round(x(i)) + .5;
+    ctx.beginPath(); ctx.moveTo(xx, T + ph); ctx.lineTo(xx, T + ph + 5); ctx.stroke();
+    if (small && n.includes(" ")) {
+      const k = n.indexOf(" ");
+      ctx.fillText(n.slice(0, k), xx, T + ph + 8); ctx.fillText(n.slice(k + 1), xx, T + ph + 21);
+    } else ctx.fillText(n, xx, T + ph + 8);
+  });
+  ctx.font = "13px Arial"; ctx.fillText("Products", L + pw / 2, H - 20);
+  ctx.save(); ctx.translate(16, T + ph / 2); ctx.rotate(-Math.PI / 2);
+  ctx.textBaseline = "middle"; ctx.fillText("Amount", 0, 0); ctx.restore();
+
+  ctx.strokeStyle = "#0000ff"; ctx.fillStyle = "#0000ff"; ctx.lineWidth = 2;
+  ctx.beginPath(); stocks.forEach((s, i) => i ? ctx.lineTo(x(i), y(s)) : ctx.moveTo(x(i), y(s))); ctx.stroke();
+  stocks.forEach((s, i) => { ctx.beginPath(); ctx.arc(x(i), y(s), 3, 0, Math.PI * 2); ctx.fill(); });
+}
+function niceStep(range) {
+  const raw = range / 8, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+  return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+}
+window.addEventListener("resize", drawChart);
+</script>
+</body>
+</html>
